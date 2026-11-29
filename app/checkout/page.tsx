@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import CheckoutForm from "@/components/checkout-form";
 import { tossVisibleTo } from "@/lib/payments";
 import { getStorefrontContext } from "@/lib/storefront";
-import { MAX_ADDRESSES, type AddressRow } from "@/lib/address";
+import { MAX_ADDRESSES, addressKey, type AddressRow } from "@/lib/address";
 import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +38,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: { t
     ]);
     savedAddresses = (addrs ?? []) as AddressRow[];
     isAdmin = (prof as { role?: string } | null)?.role === "admin";
-    const a = savedAddresses[0];
+    // 배송지가 2곳 이상이면 주소는 비워 두고 고객이 직접 고르게 한다 (D-176, checkout-form mustPick 과 같은 기준)
+    const a = new Set(savedAddresses.map(addressKey)).size >= 2 ? undefined : savedAddresses[0];
     initial = {
       recipient: a?.recipient || prof?.name || "",
       phone: a?.phone || prof?.phone || "",

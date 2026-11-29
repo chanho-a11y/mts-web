@@ -4,7 +4,7 @@ import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/cart-provider";
 import { formatKRW, t, type Locale } from "@/lib/i18n";
-import { MAX_ADDRESSES, formatAddressLine, type AddressRow } from "@/lib/address";
+import { MAX_ADDRESSES, addressKey, formatAddressLine, type AddressRow } from "@/lib/address";
 import { createOrderAction } from "@/app/checkout/actions";
 import { resolveCartPricesAction } from "@/app/checkout/price-actions";
 import type { Provider, PgForm } from "@/lib/payments";
@@ -180,7 +180,9 @@ export default function CheckoutForm({
   const [recipient, setRecipient] = useState(initial?.recipient || "");
   const [phone, setPhone] = useState(initial?.phone || "");
   const [addr2, setAddr2] = useState(initial?.addr2 || "");
-  const [addrChoice, setAddrChoice] = useState<string>(savedAddresses[0]?.id ?? "new");
+  // 배송지가 2곳 이상인 계정(다매장)은 자동 선택하지 않고 직접 고르게 한다 (D-176, 11/23 내동 주문이 기본 배송지 토북으로 나간 사고)
+  const mustPick = new Set(savedAddresses.map(addressKey)).size >= 2;
+  const [addrChoice, setAddrChoice] = useState<string>(mustPick ? "" : savedAddresses[0]?.id ?? "new");
   const [saveAddress, setSaveAddress] = useState(false);
 
   function pickAddress(id: string) {
@@ -346,7 +348,8 @@ export default function CheckoutForm({
         {/* 저장된 배송지 선택 — 여러 배송지를 쓰는 고객이 매번 재입력하지 않게 한다(D-113) */}
         {savedAddresses.length > 0 && (
           <label className="block text-sm">{tt.savedAddresses}
-            <select value={addrChoice} onChange={(e) => pickAddress(e.target.value)} className={input}>
+            <select value={addrChoice} onChange={(e) => pickAddress(e.target.value)} required className={input}>
+              {mustPick && <option value="" disabled>{tt.pickAddressFirst}</option>}
               {savedAddresses.map((a) => (
                 <option key={a.id} value={a.id}>
                   {[a.label, a.recipient].filter(Boolean).join(" · ")} — {formatAddressLine(a)}
@@ -495,9 +498,16 @@ export default function CheckoutForm({
         {!isKR && <p className="mt-1 text-[11px] text-neutral-400">{en ? "Overseas orders are charged in USD (converted at order)." : "해외 주문은 USD로 결제됩니다(주문 시 환산)."}</p>}
 
         {!pgOpened && (
-          <button type="submit" disabled={busy} className="mt-4 w-full rounded-full bg-black py-3 text-white disabled:opacity-50">
-            {busy ? tt.processing : tt.placeOrder}
-          </button>
+          <>
+            {mustPick && addrChoice !== "" && addr1 && (
+              <p className="mt-4 rounded border-2 border-black p-3 text-sm font-bold">
+                {tt.shipTo}: {recipient}, {addr1}{addr2 ? ` ${addr2}` : ""}
+              </p>
+            )}
+            <button type="submit" disabled={busy} className="mt-4 w-full rounded-full bg-black py-3 text-white disabled:opacity-50">
+              {busy ? tt.processing : tt.placeOrder}
+            </button>
+          </>
         )}
         {/* 결제창 호출 이후 — 새 주문을 만들지 않고 같은 주문번호로만 다시 연다.
             (결제창을 닫았을 때 버튼이 영영 비활성으로 남던 데드락 해소) */}

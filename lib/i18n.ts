@@ -105,6 +105,8 @@ const DICT = {
     // 체크아웃 - 배송지 선택
     savedAddresses: "저장된 배송지",
     chooseSavedAddress: "저장된 배송지에서 선택",
+    pickAddressFirst: "배송지를 선택해 주세요",
+    shipTo: "이 주문의 배송지",
     enterNewAddress: "새 주소 직접 입력",
     saveToAddressBook: "이 주소를 주소록에 저장",
     saveToAddressBookFull: "주소록이 가득 찼습니다(최대 {max}개). 마이페이지에서 정리 후 저장할 수 있습니다.",
@@ -251,6 +253,8 @@ const DICT = {
     // Checkout - address picker
     savedAddresses: "Saved addresses",
     chooseSavedAddress: "Choose a saved address",
+    pickAddressFirst: "Please choose a shipping address",
+    shipTo: "Shipping to",
     enterNewAddress: "Enter a new address",
     saveToAddressBook: "Save this address to my address book",
     saveToAddressBookFull: "Your address book is full ({max} max). Tidy it up on My Page to save more.",

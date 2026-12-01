@@ -7,3 +7,12 @@
 - 사진은 photo for social 폴더만. 레시피 한 장은 판매 중 상품만.
 - 서버 검사(lib/social/rules.ts)와 같은 금지어로 검수한다. QC는 교육 편에서 허용.
 - 저장: commerce_create_image(purpose=instagram) → commerce_social_draft_post. 승인과 예약은 /admin/social.
+
+## 보완 검사 (2026-12-01)
+
+브랜드 규칙이 우선이고, 아래 두 가지는 브랜드 규칙에 없는 빈칸만 채운다. 검수기가 고침으로 잡는다.
+
+- 보이지 않는 문자: 제로폭 공백, BOM, 소프트 하이픈처럼 키보드로 칠 수 없는 서식 문자가 원고에 섞이면 지운다. 복사해 온 원고에서 잘 생긴다.
+- 인스타 첫 줄: 캡션 첫 줄을 해시태그나 멘션으로 시작하지 않는다. 피드는 앞 약 125자만 보여 주고 나머지는 '더 보기' 뒤로 접는다(한글은 더 적게 보인다).
+
+출처: instagram-agent-skill v1 `ig-human`, `ig-caption` (MIT). 해시태그 개수는 브랜드 규칙을 그대로 따른다(대표 확정).

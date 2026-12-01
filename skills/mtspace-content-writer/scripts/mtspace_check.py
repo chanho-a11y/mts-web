@@ -248,6 +248,21 @@ def check_axes(text, channel, kb, out):
     return res
 
 
+def hidden_issues(text, insta):
+    """보완 검사(2026-12-01, instagram-agent-skill ig-human/ig-caption 에서 가져옴).
+    1) 키보드로 칠 수 없는 서식 문자(제로폭 공백, BOM, 소프트 하이픈 등) 2) 인스타 첫 줄이 #태그나 @멘션으로 시작."""
+    import unicodedata
+    out = []
+    # 이모지 결합용 ZWJ(U+200D)는 정상 문자라 뺀다(서버 rules.ts 와 같은 기준)
+    n = sum(1 for ch in text if unicodedata.category(ch) == "Cf" and ch != "\u200d")
+    if n:
+        out.append(("보이지 않는 문자", f"제로폭 공백 같은 보이지 않는 문자 {n}개. 지우고 다시 검사"))
+    first = next((l.strip() for l in text.splitlines() if l.strip()), "")
+    if insta and re.match(r"[#@][^\s#]", first):
+        out.append(("첫 줄 태그 시작", "첫 줄이 해시태그나 멘션으로 시작. '더 보기' 전 노출 구간을 문장으로 쓴다"))
+    return out
+
+
 def run(text, meta, channel, kb):
     out = []
     check_banned(text, channel, kb, out)
@@ -255,6 +270,8 @@ def run(text, meta, channel, kb):
     check_dup(text, out)
     check_korean(text, out)
     check_ai(text, out)
+    for r, m in hidden_issues(text, channel == "instagram"):
+        add(out, "FIX", r, m)
     check_privacy(text, out)
     axes = check_axes(text, channel, kb, out)
     cnt = Counter(f["code"] for f in out)

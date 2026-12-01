@@ -56,6 +56,14 @@ export function checkSocialContent(caption: string, hashtags: string[], imageTex
   const dup = hashtags.filter((h, i) => hashtags.indexOf(h) !== i);
   if (dup.length) warnings.push(`중복 해시태그: ${[...new Set(dup)].join(", ")}`);
 
+  // 보이지 않는 문자(제로폭 공백, BOM, 소프트 하이픈 등). 이모지 결합용 ZWJ(U+200D)는 정상이라 뺀다. (2026-12-01)
+  const invisible = [...(caption + hashtags.join(""))].filter((ch) => ch !== "\u200d" && /\p{Cf}/u.test(ch)).length;
+  if (invisible) errors.push(`보이지 않는 문자 ${invisible}개(제로폭 공백 등). 지우고 다시 저장하세요`);
+  // 첫 줄. 피드는 앞 약 125자만 보이므로 해시태그나 멘션으로 시작하지 않는다.
+  if (/^[#@][^\s#]/.test(caption.trimStart().split("\n")[0] ?? "")) {
+    warnings.push("캡션 첫 줄이 해시태그나 멘션으로 시작합니다. '더 보기' 전 노출 구간은 문장으로 씁니다");
+  }
+
   // 한글 먼저, 영문 나중(D-138). 한글이 전혀 없거나 영문 문장이 전혀 없으면 알려 준다.
   if (!/[가-힣]/.test(caption)) warnings.push("캡션에 한글이 없습니다. 한글을 먼저, 영문을 나중에 적습니다.");
   if (!/[A-Za-z]{3,}\s+[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(caption)) warnings.push("캡션에 영문 병기가 없습니다.");

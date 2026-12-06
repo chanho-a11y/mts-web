@@ -13,6 +13,7 @@ import {
   processOne,
   refreshTokenIfDue,
   scrub,
+  tokenDaysLeft,
   TokenError,
   type PublishOutcome,
 } from "@/lib/social/publisher";
@@ -24,6 +25,7 @@ export interface WorkerRunResult {
   error?: string;
   token_source?: "db" | "env";
   token_age_days?: number;
+  token_days_left?: number | null;
 }
 
 const NOTIFY_TO = process.env.SOCIAL_NOTIFY_EMAIL || process.env.GMAIL_USER || "chanho@mtspace.coffee";
@@ -54,8 +56,13 @@ export async function runSocialWorker(opts: { maxPosts: number; budgetMs: number
   try {
     token = await refreshTokenIfDue(db, token);
   } catch (e) {
-    // 갱신 실패는 경고만. 기존 토큰이 아직 살아 있을 수 있다.
-    await notify("토큰 갱신 실패", [scrub((e as Error).message), "60일 만료 전에 재발급이 필요할 수 있습니다."]);
+    // 갱신 실패는 경고만. 기존 토큰이 아직 살아 있을 수 있다. 시도가 12시간에 한 번이라 메일도 그 이상 오지 않는다.
+    const left = tokenDaysLeft(token);
+    await notify("토큰 갱신 실패", [
+      scrub((e as Error).message),
+      left === null ? "남은 기간: 알 수 없음" : `남은 기간: 약 ${Math.max(0, Math.floor(left))}일`,
+      "12시간 뒤 다시 시도합니다. 계속 실패하면 developers.facebook.com 에서 재발급해 Vercel 환경변수 IG_ACCESS_TOKEN_MTSPACE 만 바꾸고 재배포하세요.",
+    ]);
   }
 
   const tokenAgeDays = Math.floor((Date.now() - token.issuedAt.getTime()) / 86_400_000);
@@ -72,8 +79,8 @@ export async function runSocialWorker(opts: { maxPosts: number; budgetMs: number
     }
   } catch (e) {
     if (e instanceof TokenError) {
-      await notify("토큰 오류로 워커 중단", [scrub(e.message), "developers.facebook.com 에서 토큰을 재발급해 환경변수와 mcp_config 를 교체하세요."]);
-      return { ok: false, brand: BRAND, processed, error: "token_error", token_source: token.source, token_age_days: tokenAgeDays };
+      await notify("토큰 오류로 워커 중단", [scrub(e.message), "developers.facebook.com 에서 토큰을 재발급해 Vercel 환경변수 IG_ACCESS_TOKEN_MTSPACE 만 바꾸고 재배포하세요(mcp_config 는 워커가 알아서 바꿉니다)."]);
+      return { ok: false, brand: BRAND, processed, error: "token_error", token_source: token.source, token_age_days: tokenAgeDays, token_days_left: tokenDaysLeft(token) };
     }
     return { ok: false, brand: BRAND, processed, error: scrub((e as Error).message) };
   }
@@ -87,5 +94,5 @@ export async function runSocialWorker(opts: { maxPosts: number; budgetMs: number
     await notify(`발행 완료 ${published.length}건`, published.map((p) => `${p.slug}${p.permalink ? ` → <a href="${p.permalink}">${p.permalink}</a>` : ""}`));
   }
 
-  return { ok: true, brand: BRAND, processed, token_source: token.source, token_age_days: tokenAgeDays };
+  return { ok: true, brand: BRAND, processed, token_source: token.source, token_age_days: tokenAgeDays, token_days_left: tokenDaysLeft(token) };
 }

@@ -7,7 +7,7 @@
  * 경계:
  *   - 이 모듈은 mcp/ 를 import 하지 않는다(mcp/ 는 app·lib 를 모르므로 반대 방향도 막는다).
  *   - 상태 전이는 scheduled → published | failed 두 가지만. draft·scheduled 로 가는 전이는 관리자 화면만.
- *   - 토큰은 환경변수(초기값)와 mcp_config(갱신값)에서만 읽고 어떤 응답·로그에도 쓰지 않는다.
+ *   - 토큰은 환경변수(초기값·재발급값)와 mcp_config(갱신값)에서만 읽고 어떤 응답·로그에도 쓰지 않는다.
  *
  * 멱등성: ig_media_id 가 이미 있으면 다시 발행하지 않는다. 같은 건을 두 워커가 집지 않도록
  * 선점(claim)은 조건부 UPDATE 로 한다(for update skip locked 는 PostgREST 에서 못 쓴다).
@@ -67,59 +67,134 @@ export interface PublishOutcome {
 
 /* ── 토큰 ──────────────────────────────────────────────────────────── */
 
+/**
+ * D-177 (2026-12-06): 토큰 수명을 '발급 시각 추정'이 아니라 Meta 가 돌려준 실제 만료 시각으로 관리한다.
+ *
+ * 이전 방식은 환경변수 토큰을 DB 에 처음 복사한 순간을 발급 시각으로 적었다. 10/7 에 받은 토큰이
+ * 10/31 에 다시 복사되면서 나이가 24일 어리게 계산됐고, 50일 갱신 조건에 닿기 전에 실제 60일 만료가
+ * 와서 12/6 워커가 멈췄다.
+ *
+ * 지금 방식:
+ *   - 만료 시각을 모르거나 남은 기간이 REFRESH_WHEN_DAYS_LEFT 보다 짧으면 갱신한다.
+ *     환경변수에서 들여온 토큰은 만료 시각을 모르므로 첫 실행에서 바로 갱신해 실제 만료 시각을 얻는다.
+ *   - 갱신 시도는 REFRESH_ATTEMPT_GAP_H 시간에 한 번만 한다(5분 크론이 Meta 와 메일함을 두드리지 않게).
+ *   - 환경변수 토큰이 바뀌면(사람이 재발급해 교체) DB 토큰보다 그것을 우선해 다시 들여온다.
+ *     그래서 재발급 뒤에는 Vercel 환경변수만 바꾸고 재배포하면 된다(mcp_config 를 손댈 필요 없음).
+ */
+const REFRESH_WHEN_DAYS_LEFT = 30;
+const REFRESH_ATTEMPT_GAP_H = 12;
+
+const K = {
+  token: `ig_token_${BRAND}`,
+  issued: `ig_token_issued_${BRAND}`,
+  expires: `ig_token_expires_${BRAND}`,
+  attempt: `ig_token_refresh_attempt_${BRAND}`,
+  envHash: `ig_token_env_hash_${BRAND}`,
+} as const;
+
 interface TokenState {
   token: string;
   issuedAt: Date;
+  /** Meta 가 알려 준 만료 시각. 모르면 null(→ 다음 실행에서 갱신해 알아낸다). */
+  expiresAt: Date | null;
+  lastAttemptAt: Date | null;
   source: "db" | "env";
 }
 
+async function sha256Hex(s: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function toDate(v: string | undefined): Date | null {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 /**
- * 토큰 읽기. 우선순위: mcp_config.ig_token_<brand> → 환경변수.
+ * 토큰 읽기. 우선순위: (바뀐) 환경변수 → mcp_config.ig_token_<brand> → 환경변수.
  * 환경변수에서 읽은 경우 DB 에 복사해 두어 이후 갱신이 DB 에서만 일어나게 한다.
  */
 export async function loadToken(db: SupabaseClient): Promise<TokenState | null> {
-  const { data } = await db
-    .from("mcp_config")
-    .select("key,value")
-    .in("key", [`ig_token_${BRAND}`, `ig_token_issued_${BRAND}`]);
+  const { data } = await db.from("mcp_config").select("key,value").in("key", Object.values(K));
   const map = new Map((data ?? []).map((r: { key: string; value: string }) => [r.key, r.value]));
-  const dbToken = (map.get(`ig_token_${BRAND}`) ?? "").trim();
-  const dbIssued = map.get(`ig_token_issued_${BRAND}`);
-  if (dbToken && dbToken !== "env") {
-    return { token: dbToken, issuedAt: dbIssued ? new Date(dbIssued) : new Date(0), source: "db" };
-  }
+  const dbToken = (map.get(K.token) ?? "").trim();
   const envToken = (process.env[`IG_ACCESS_TOKEN_${BRAND.toUpperCase()}`] ?? "").trim();
-  if (!envToken) return null;
+  const envHash = envToken ? await sha256Hex(envToken) : "";
+  const envChanged = !!envToken && envHash !== (map.get(K.envHash) ?? "");
+
+  if (dbToken && dbToken !== "env" && !envChanged) {
+    return {
+      token: dbToken,
+      issuedAt: toDate(map.get(K.issued)) ?? new Date(0),
+      expiresAt: toDate(map.get(K.expires)),
+      lastAttemptAt: toDate(map.get(K.attempt)),
+      source: "db",
+    };
+  }
+  if (!envToken) return dbToken && dbToken !== "env"
+    ? { token: dbToken, issuedAt: toDate(map.get(K.issued)) ?? new Date(0), expiresAt: toDate(map.get(K.expires)), lastAttemptAt: toDate(map.get(K.attempt)), source: "db" }
+    : null;
+
+  // 새 환경변수 토큰을 들여온다. 발급 시각·만료 시각은 모르므로 비워 두고, 바로 갱신 대상으로 만든다.
   const now = new Date();
   await db.from("mcp_config").upsert(
     [
-      { key: `ig_token_${BRAND}`, value: envToken, note: "Instagram 장기 토큰. 워커가 50일마다 갱신. 절대 MCP 로 노출하지 않는다." },
-      { key: `ig_token_issued_${BRAND}`, value: now.toISOString(), note: "토큰 발급(또는 마지막 갱신) 시각" },
+      { key: K.token, value: envToken, note: "Instagram 장기 토큰. 워커가 만료 30일 전부터 갱신. 절대 MCP 로 노출하지 않는다." },
+      { key: K.issued, value: now.toISOString(), note: "DB 에 들여오거나 마지막으로 갱신한 시각" },
+      { key: K.expires, value: "", note: "Meta 가 돌려준 만료 시각(갱신 응답 expires_in 기준). 비어 있으면 다음 실행에서 갱신" },
+      { key: K.attempt, value: "", note: "마지막 갱신 시도 시각(12시간 간격 제한)" },
+      { key: K.envHash, value: envHash, note: "들여온 환경변수 토큰의 sha256. 바뀌면 새로 들여온다" },
     ],
     { onConflict: "key" },
   );
-  return { token: envToken, issuedAt: now, source: "env" };
+  return { token: envToken, issuedAt: now, expiresAt: null, lastAttemptAt: null, source: "env" };
 }
 
-/** 50일 지난 토큰은 갱신. 실패해도 기존 토큰으로 계속 간다(만료 전까지). */
-export async function refreshTokenIfDue(db: SupabaseClient, state: TokenState): Promise<TokenState> {
-  const ageDays = (Date.now() - state.issuedAt.getTime()) / 86_400_000;
-  if (ageDays < 50) return state;
+/** 남은 기간(일). 모르면 null. */
+export function tokenDaysLeft(state: TokenState): number | null {
+  return state.expiresAt ? (state.expiresAt.getTime() - Date.now()) / 86_400_000 : null;
+}
+
+/**
+ * 만료 30일 전이거나 만료 시각을 모르면 갱신. 시도는 12시간에 한 번.
+ * 실패하면 TokenError 를 던지지만, 호출부는 기존 토큰으로 계속 간다(만료 전까지).
+ * 반환값 refreshed=false 는 '갱신할 때가 아니었거나 간격 제한에 걸림'.
+ */
+export async function refreshTokenIfDue(
+  db: SupabaseClient,
+  state: TokenState,
+): Promise<TokenState & { refreshed?: boolean }> {
+  const left = tokenDaysLeft(state);
+  if (left !== null && left > REFRESH_WHEN_DAYS_LEFT) return state;
+  if (state.lastAttemptAt && Date.now() - state.lastAttemptAt.getTime() < REFRESH_ATTEMPT_GAP_H * 3_600_000) {
+    return state;
+  }
+
+  const now = new Date();
+  await db.from("mcp_config").upsert([{ key: K.attempt, value: now.toISOString() }], { onConflict: "key" });
+
   const url = `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(state.token)}`;
-  const res = await fetch(url);
-  const body = (await res.json().catch(() => ({}))) as { access_token?: string; error?: { message?: string } };
+  const res = await fetch(url, { cache: "no-store" });
+  const body = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    expires_in?: number;
+    error?: { message?: string };
+  };
   if (!res.ok || !body.access_token) {
     throw new TokenError(`토큰 갱신 실패: ${body.error?.message ?? `http_${res.status}`}`);
   }
-  const now = new Date();
+  const expiresAt = new Date(now.getTime() + Number(body.expires_in ?? 60 * 86_400) * 1000);
   await db.from("mcp_config").upsert(
     [
-      { key: `ig_token_${BRAND}`, value: body.access_token },
-      { key: `ig_token_issued_${BRAND}`, value: now.toISOString() },
+      { key: K.token, value: body.access_token },
+      { key: K.issued, value: now.toISOString() },
+      { key: K.expires, value: expiresAt.toISOString() },
     ],
     { onConflict: "key" },
   );
-  return { token: body.access_token, issuedAt: now, source: "db" };
+  return { token: body.access_token, issuedAt: now, expiresAt, lastAttemptAt: now, source: "db", refreshed: true };
 }
 
 export class TokenError extends Error {

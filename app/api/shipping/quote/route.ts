@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { computeShipping } from "@/lib/shipping";
+import { groupQuote } from "@/lib/ship-group";
 
 export const dynamic = "force-dynamic";
 
@@ -26,5 +27,7 @@ export async function POST(req: NextRequest) {
   }
 
   const q = await computeShipping(supabase, country, totalWeight, subtotal);
-  return NextResponse.json({ ...q, subtotalKRW: subtotal });
+  // D-179 합배송 그룹(주문 생성부와 같은 판정). 다른 고객 정보는 내보내지 않고 적용 여부와 본인 정산액만.
+  const g = await groupQuote(profileId, country);
+  return NextResponse.json({ ...q, feeKRW: g.grouped ? 0 : q.feeKRW, grouped: g.grouped, creditKRW: g.creditKRW, subtotalKRW: subtotal });
 }

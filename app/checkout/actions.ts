@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasServiceRole } from "@/lib/supabase/admin";
 import { getAdapter, tossVisibleTo, type Provider, type PgForm } from "@/lib/payments";
 import { computeShipping } from "@/lib/shipping";
+import { groupQuote } from "@/lib/ship-group";
 import { getKrwPerUsd } from "@/lib/fx";
 import { getStorefrontContext } from "@/lib/storefront";
 import { MAX_ADDRESSES, addressKey } from "@/lib/address";
@@ -172,10 +173,14 @@ export async function createOrderAction(payload: CheckoutPayload): Promise<Check
 
   // 배송비 (국내 무게구간+무료임계 / 해외 EMS) — KRW 기준
   const ship = await computeShipping(supabase, payload.shipping.country, totalWeight, subtotal);
-  const shippingFeeKRW = ship.feeKRW;
+  // D-179 합배송 그룹: 같은 주 다른 매장 주문이 있으면 배송비 0원, 남은 정산액은 할인으로 뺀다
+  const grp = await groupQuote(profileId, payload.shipping.country);
+  const shippingFeeKRW = grp.grouped ? 0 : ship.feeKRW;
 
-  // 쿠폰/프로모션 코드 할인
-  const disc = await resolveDiscount(db, payload.code ?? "", subtotal, isBusinessBuyer);
+  // 쿠폰/프로모션 코드 할인 + 합배송 정산액
+  const promo = await resolveDiscount(db, payload.code ?? "", subtotal, isBusinessBuyer);
+  const shipCredit = Math.min(grp.creditKRW, Math.max(0, subtotal - promo.amount));
+  const disc = { amount: promo.amount + shipCredit, label: promo.label };
 
   // 합계 (KRW 기준 산출 후, 해외/페이팔이면 USD 환산)
   // USD 주문일 때만 실시간 환율 1회 조회(체크아웃당 1회, 이후 모든 환산에 동일 rate 적용).
@@ -210,7 +215,11 @@ export async function createOrderAction(payload: CheckoutPayload): Promise<Check
       storefront_id: storefrontId, brand_id: brandId,
       status: "created", email: user?.email ?? payload.email ?? null, phone: payload.shipping.phone,
       // D-174: lang = 주문한 사이트 언어(ko|en). 고객 메일 언어 판정에 쓴다(lib/ship-date orderEmailLang).
-      shipping_address: { ...payload.shipping, shipping_label: ship.label, lang: locale === "en" ? "en" : "ko" },
+      shipping_address: {
+        ...payload.shipping, shipping_label: grp.grouped ? "합배송" : ship.label, lang: locale === "en" ? "en" : "ko",
+        // D-179: 결제완료 때 정산액 사용 표시와 생성 판단에 쓴다(lib/ship-group settleGroupShipping)
+        ...(grp.grouped ? { ship_grouped: true } : {}), ...(shipCredit > 0 ? { ship_credit: shipCredit } : {}),
+      },
       items_subtotal: usd ? Math.round(subtotal / fxRate) : subtotal, tip_amount: tip,
       discount_total: discountTotal, coupon_code: disc.label || null,
       shipping_fee: shippingFee, tax_amount: tax, grand_total: grand, currency,

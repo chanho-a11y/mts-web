@@ -6,6 +6,7 @@ import {
   PANEL_OPACITY_MAX, PANEL_OPACITY_MIN, PHOTO_SERIES_LABEL, panelOpacityOf, type PhotoPanelDesign,
 } from "@/mcp/photo-design";
 import { byPublishTime, kstParts, publishTime, type PublishTimed } from "@/lib/social/order";
+import { FreshOnReturn } from "../../fresh-on-return";
 
 export const dynamic = "force-dynamic";
 
@@ -125,6 +126,7 @@ export default async function AdminSocialEditPage({
 
   return (
     <div>
+      <FreshOnReturn />
       <p className="text-xs">
         <Link href="/admin/social" className="text-neutral-500 underline">
           인스타그램 목록으로
@@ -156,6 +158,8 @@ export default async function AdminSocialEditPage({
 
       <form action="/api/social/design" method="post" className="mt-4 grid gap-6 md:grid-cols-[360px_1fr]">
         <input type="hidden" name="id" value={post.id} />
+        {/* 이 폼을 그릴 때의 이미지. 그 사이 다른 저장으로 바뀌었으면 서버가 저장을 막는다(D-182). */}
+        <input type="hidden" name="base" value={media.map((m) => m.url).join(" ")} />
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded border bg-neutral-50 px-3 py-2 md:col-span-2">
           {/* 입력칸에서 Enter 를 누르면 폼의 첫 제출 버튼이 눌린다. 화살표보다 앞에 저장 전용 버튼을 두어 Enter 는 저장만 하게 한다. */}

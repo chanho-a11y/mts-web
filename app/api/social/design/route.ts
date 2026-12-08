@@ -73,6 +73,11 @@ export async function POST(req: NextRequest) {
   }
 
   const media = (Array.isArray(post.media) ? post.media : []) as { url: string; alt?: string | null; design?: PhotoPanelDesign }[];
+  // 옛 화면(뒤로가기, 다른 탭)에서 제출한 폼이 최신 이미지를 덮어쓰지 않게 한다(D-182).
+  const base = form.get("base");
+  if (typeof base === "string" && base !== media.map((m) => m.url).join(" ")) {
+    return back(req, id, "e", "이 화면을 연 뒤에 이미지가 바뀌었습니다. 최신 내용을 불러왔으니 다시 수정해 주세요.");
+  }
   const oldDesign = media.length === 1 ? media[0].design : undefined;
 
   let design: PhotoPanelDesign | undefined;

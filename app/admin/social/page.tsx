@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createAdminClient, hasServiceRole } from "@/lib/supabase/admin";
 import { byPublishTime, normalizeMonth } from "@/lib/social/order";
 import { SocialCalendar, type CalItem } from "./calendar";
+import { FreshOnReturn } from "./fresh-on-return";
 import { approveAction, rejectAction, revertToDraftAction, deleteSocialPostAction, runWorkerNowAction, bulkImportAction, bulkApproveAction, bulkCollaboratorsAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -117,6 +118,7 @@ export default async function AdminSocialPage({
 
   return (
     <div>
+      <FreshOnReturn />
       <h1 className="text-xl font-bold">인스타그램</h1>
       <p className="mt-1 text-sm text-neutral-500">
         인스타그램 초안입니다. 초안은 수정 버튼으로 캡션, 해시태그, 발행 시각을 고칠 수 있고, 단일 이미지는 글자와 배경 사진도 바꿀 수 있습니다.

@@ -36,7 +36,7 @@ const COUNTRIES: { code: string; ko: string; en: string }[] = [
   { code: "OTHER", ko: "기타 (직접 입력)", en: "Other (enter manually)" },
 ];
 
-interface Quote { feeKRW: number; label: string; hasRate: boolean; freeThresholdKRW?: number; freeApplies?: boolean }
+interface Quote { feeKRW: number; label: string; hasRate: boolean; freeThresholdKRW?: number; freeApplies?: boolean; grouped?: boolean; creditKRW?: number }
 
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -234,7 +234,9 @@ export default function CheckoutForm({
   }, [country, itemsSig]);
 
   const shipFee = quote?.feeKRW ?? 0;
-  const total = sub + tip + shipFee;
+  // D-179 합배송 정산액(주문 생성부와 같은 상한: 상품 소계까지)
+  const shipCredit = Math.min(quote?.creditKRW ?? 0, sub);
+  const total = sub + tip + shipFee - shipCredit;
 
   // 해외 배송지는 PayPal(외화)만 — 이니시스는 KRW 전용(D-085). 국가 변경 시 결제수단 자동 보정.
   const METHODS = isKR ? ALL_METHODS : ALL_METHODS.filter((m) => m.p === "paypal");
@@ -483,6 +485,12 @@ export default function CheckoutForm({
               : formatKRW(shipFee)}
           </span>
         </div>
+        {quote?.grouped && (
+          <p className="text-[11px] text-neutral-500">{en ? "Combined shipping with your other store this week." : "이번 주 다른 매장 주문과 합배송되어 배송비가 없습니다."}</p>
+        )}
+        {shipCredit > 0 && (
+          <div className="flex justify-between py-1"><span>{en ? "Shipping credit" : "배송비 정산"}</span><span>-{formatKRW(shipCredit)}</span></div>
+        )}
         {/* 무료배송 조건 안내 (국내·설정 시) */}
         {isKR && quote?.freeThresholdKRW ? (
           <p className="text-[11px] text-neutral-400">

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail, orderConfirmationHtml, orderConfirmationSubject, orderAdminNotifyHtml } from "./email";
 import { expectedShipDate, orderEmailLang, isIntlShipping } from "./ship-date";
+import { settleGroupShipping } from "./ship-group";
 
 export interface ApproveExtra { provider?: string; tid?: string; captureId?: string; raw?: unknown;
   // H-2: PG 가 실제 승인한 금액(주문 통화 기준 정수). 제공 시 order.grand_total 과 일치할 때만 결제완료 전이.
@@ -92,6 +93,9 @@ export async function approveOrder(db: SupabaseClient, orderId: string, extra: A
     } catch (e) {
       console.error(`[inventory-deduct-threw] order=${order.order_no}:`, (e as Error)?.message);
     }
+
+    // D-179 합배송 정산(정산액 사용 표시, 합계 10kg 이상이면 먼저 낸 배송비를 정산액으로). 내부에서 실패를 삼킨다.
+    await settleGroupShipping(db, orderId);
 
     // 주문확인 메일 (신규 결제완료 전이 시에만)
     if (order.email) {

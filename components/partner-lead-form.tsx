@@ -21,7 +21,7 @@ function track(ga: string, params: Record<string, string>, fbLead = false) {
   }
 }
 
-export default function PartnerLeadForm({ variant }: { variant: "a" | "b" }) {
+export default function PartnerLeadForm({ variant }: { variant: "a" | "b" | "c" }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const started = useRef(false);

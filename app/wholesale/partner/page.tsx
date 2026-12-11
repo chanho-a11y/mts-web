@@ -2,19 +2,20 @@ import type { Metadata } from "next";
 import PartnerLeadForm from "@/components/partner-lead-form";
 
 // 광고 전용 납품 랜딩(D-185). 검색용 /wholesale(D-168)과 분리해 광고 유입만 따로 본다.
-// ?v=a 댐굳 원두 교체(2안), ?v=b 오픈 세팅(1안). 문구 규칙 D-147, D-167: 지역명, 요일, 용량, 긴 줄표, 가운뎃점 금지.
+// ?v=a 브랜드 기준(시안 5), ?v=b 오픈 세팅(시안 1), ?v=c 작은 카페(시안 2). 문구 규칙 D-147, D-167: 지역명, 요일, 용량, 긴 줄표, 가운뎃점 금지.
 export const metadata: Metadata = {
   title: "카페 원두 납품 상담",
   robots: { index: false, follow: false },
 };
 
 const HERO = {
-  a: { h1: "라떼 맛이 매일 같아야 하니까", sub: "에티오피아 내추럴 7, 워시드 3. 우유와 만나도 초콜릿 톤이 남는 다크 블렌드, 댐굳" },
+  a: { h1: "매일 쓰는 원두를, 매일 같은 기준으로", sub: "MTSPACE COFFEE는 에티오피아 베이스 블렌드와 라이트 로스트 싱글 오리진을 카페에 납품합니다" },
   b: { h1: "원두를 고르는 날, 세팅까지 같이 갑니다", sub: "바리스타 컴페티터가 직접 로스팅하고, 매장 레시피와 바리스타 교육까지 함께 맞춥니다" },
+  c: { h1: "작은 카페도, 같은 기준으로", sub: "소량 주문으로 시작해도 원두 선택, 기준 레시피, 교육은 그대로 갑니다" },
 } as const;
 
 const POINTS = [
-  { t: "대표가 직접 로스팅합니다", d: "Normcore Coffee를 공동 창업한 바리스타 컴페티터 홍찬호가 로스팅과 품질을 직접 봅니다. 대회 입상 14회를 기록했습니다." },
+  { t: "대표가 직접 로스팅합니다", d: "바리스타 컴페티터 홍찬호가 로스팅과 품질을 직접 봅니다. 대회 입상 14회를 기록했습니다." },
   { t: "배합 비율을 공개합니다", d: "모든 블렌드는 에티오피아 생두가 베이스입니다. 라이트든 다크든, 캐릭터는 에티오피아." },
   { t: "매장에 찾아가 맞춥니다", d: "대표가 전국 매장에 찾아가 그라인더와 기준 레시피를 맞추고, 바리스타 교육을 합니다." },
   { t: "소량으로 시작해도 됩니다", d: "작은 카페도 납품을 받을 수 있습니다. 발주량과 주기는 상담에서 매장에 맞춰 정합니다." },
@@ -28,7 +29,8 @@ const STEPS = [
 ];
 
 export default function PartnerLandingPage({ searchParams }: { searchParams?: { v?: string } }) {
-  const variant = searchParams?.v === "b" ? "b" : "a";
+  const v = searchParams?.v;
+  const variant = v === "b" || v === "c" ? v : "a";
   const hero = HERO[variant];
   return (
     <main className="mx-auto max-w-3xl px-4 py-12">

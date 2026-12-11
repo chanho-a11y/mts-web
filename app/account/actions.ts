@@ -6,6 +6,7 @@ import { createAdminClient, hasServiceRole } from "@/lib/supabase/admin";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { MAX_ADDRESSES } from "@/lib/address";
 import { recordSignupAttribution } from "@/lib/attribution-server";
+import { heardFrom } from "@/lib/attribution";
 import {
   clientIp, ipRateExceeded, logSignupAttempt, normalizedEmailTaken, verifyFormToken,
 } from "@/lib/signup-guard";
@@ -167,7 +168,7 @@ export async function signUpAction(formData: FormData) {
   }
 
   // D-154: 가입 시점의 유입 경로 저장(실패해도 가입은 유지).
-  if (newUserId) await recordSignupAttribution(newUserId, "email");
+  if (newUserId) await recordSignupAttribution(newUserId, "email", heardFrom(formData.get("heard_from")));
 
   // 즉시 로그인 — 위에서 이메일 확인을 완료했으므로 성공한다.
   await supabase.auth.signInWithPassword({ email, password });

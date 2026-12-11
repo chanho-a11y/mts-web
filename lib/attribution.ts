@@ -200,6 +200,27 @@ export function channelLabel(ch: string | null | undefined): string {
   return (CHANNEL_LABEL as Record<string, string>)[ch] ?? ch;
 }
 
+// D-186: 고객이 직접 고르는 "어떻게 알고 오셨나요". 채널 판정 2순위(UTM 다음)로 쓴다.
+// 키를 바꾸면 docs/mkt-p0-attribution-20261211.sql 의 CHECK 목록도 같이 바꾼다.
+export const HEARD_FROM = {
+  naver_search: { ko: "네이버 검색", en: "Naver search" },
+  google_search: { ko: "구글 검색", en: "Google search" },
+  instagram: { ko: "인스타그램", en: "Instagram" },
+  naver_blog: { ko: "네이버 블로그", en: "Naver blog" },
+  ai: { ko: "AI 검색(ChatGPT 등)", en: "AI assistant (ChatGPT etc.)" },
+  referral: { ko: "지인, 거래처 소개", en: "Referral" },
+  ad: { ko: "광고", en: "Ad" },
+  visit: { ko: "방문 영업", en: "Sales visit" },
+  other: { ko: "기타", en: "Other" },
+} as const;
+export type HeardFrom = keyof typeof HEARD_FROM;
+export const HEARD_FROM_KEYS = Object.keys(HEARD_FROM) as HeardFrom[];
+
+/** 폼 값을 목록 키로만 받는다. 목록 밖 값과 빈 값은 null. */
+export function heardFrom(v: unknown): HeardFrom | null {
+  return typeof v === "string" && (HEARD_FROM_KEYS as string[]).includes(v) ? (v as HeardFrom) : null;
+}
+
 /** 주문, 가입 시점에 저장할 유입 요약. 마지막 유입이 없으면 직접 방문으로 본다. */
 export function attributionSnapshot(ft: Touch | null, lt: Touch | null) {
   return {

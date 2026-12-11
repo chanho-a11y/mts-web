@@ -3,7 +3,7 @@
 // 쓰기는 service-role 로만 한다(회원이 자기 유입값을 조작하지 못하게).
 import { cookies } from "next/headers";
 import { createAdminClient, hasServiceRole } from "@/lib/supabase/admin";
-import { FT_COOKIE, LT_COOKIE, parseTouch, attributionSnapshot } from "@/lib/attribution";
+import { FT_COOKIE, LT_COOKIE, parseTouch, attributionSnapshot, type HeardFrom } from "@/lib/attribution";
 
 export function readAttribution() {
   try {
@@ -14,7 +14,7 @@ export function readAttribution() {
   }
 }
 
-export async function recordSignupAttribution(profileId: string, method: "email" | "oauth"): Promise<void> {
+export async function recordSignupAttribution(profileId: string, method: "email" | "oauth", heard: HeardFrom | null = null): Promise<void> {
   if (!hasServiceRole || !profileId) return;
   try {
     const a = readAttribution();
@@ -28,6 +28,7 @@ export async function recordSignupAttribution(profileId: string, method: "email"
           first_touch: a.first,
           signup_touch: a.last,
           method,
+          heard_from: heard,
         },
         { onConflict: "profile_id", ignoreDuplicates: true },
       );
@@ -35,6 +36,12 @@ export async function recordSignupAttribution(profileId: string, method: "email"
   } catch (e) {
     console.error("[attribution-signup]", e);
   }
+}
+
+/** 납품문의 행에 붙일 유입 칸(D-186). 쓰기는 service-role 경로에서만 남는다(DB 가드). */
+export function contactAttribution() {
+  const a = readAttribution();
+  return { acq_channel: a.channel, acq_first: a.first, acq_last: a.last };
 }
 
 export async function recordOrderAttribution(orderId: string): Promise<void> {

@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { submitContactAction } from "@/app/contact/actions";
 import { t, type Locale } from "@/lib/i18n";
+import HeardFromSelect from "@/components/heard-from-select";
 
 export default function ContactForm({ locale = "ko", defaultType = "general" }: { locale?: Locale; defaultType?: string }) {
   const tt = t(locale);
@@ -44,6 +45,7 @@ export default function ContactForm({ locale = "ko", defaultType = "general" }: 
           </select>
         </label>
         <label className="block text-sm">{tt.message}<textarea name="message" rows={4} className={input} /></label>
+        <HeardFromSelect className={input} locale={locale === "en" ? "en" : "ko"} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="newsletter" /> {tt.newsletterOptIn}</label>
         <button type="submit" disabled={pending} aria-busy={pending} className="w-full rounded-full bg-black py-3 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50">
           {pending ? (locale === "en" ? "Sending..." : "보내는 중...") : tt.send}

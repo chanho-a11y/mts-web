@@ -2,6 +2,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasServiceRole } from "@/lib/supabase/admin";
 import { notifyNewInquiry } from "@/lib/contact-inbox";
+import { heardFrom } from "@/lib/attribution";
+import { contactAttribution } from "@/lib/attribution-server";
 
 // M-5: 익명 접수(RLS insert=허용) 스팸 완화 — 형식/길이 검증 + 허니팟.
 // D-166: 중복 제출 방지(같은 이메일, 같은 내용 10분 이내) + 이메일당 10분 5건 제한 + 신규 문의 메일 알림.
@@ -26,6 +28,7 @@ export async function submitContactAction(formData: FormData): Promise<{ ok: boo
     phone: cap(formData.get("phone"), 40).trim(),
     message: cap(formData.get("message"), 5000),
     type: cap(formData.get("type"), 40) || "general",
+    heard_from: heardFrom(formData.get("heard_from")),
   };
 
   // 서버측 중복 가드. 익명 세션은 RLS 상 SELECT 권한이 없으므로 service-role 로 조회만 한다.
@@ -45,7 +48,10 @@ export async function submitContactAction(formData: FormData): Promise<{ ok: boo
   }
 
   const supabase = createClient();
-  const { error } = await supabase.from("contact_message").insert(row);
+  // D-186: 유입 칸은 service-role 로만 저장된다(익명 REST 로 위조하면 DB 가드가 지운다).
+  const { error } = hasServiceRole
+    ? await createAdminClient().from("contact_message").insert({ ...row, ...contactAttribution() })
+    : await supabase.from("contact_message").insert(row);
   if (error) return { ok: false, message: "전송 실패: " + error.message };
   if (formData.get("newsletter") === "on") {
     await supabase.from("newsletter_subscriber").insert({ email }).select();

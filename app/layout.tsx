@@ -27,12 +27,16 @@ export async function generateMetadata(): Promise<Metadata> {
   // 도메인 소유권 인증 메타태그 (env 설정 시에만 렌더 — 구글 서치콘솔/머천트 · 메타 커머스)
   const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
   const fbVerification = process.env.NEXT_PUBLIC_FB_DOMAIN_VERIFICATION;
+  const naverVerification = process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION; // D-186 네이버 서치어드바이저 HTML 태그 인증
   const verification =
-    googleVerification || fbVerification
+    googleVerification || fbVerification || naverVerification
       ? {
           verification: {
             ...(googleVerification ? { google: googleVerification } : {}),
-            ...(fbVerification ? { other: { "facebook-domain-verification": fbVerification } } : {}),
+            other: {
+              ...(fbVerification ? { "facebook-domain-verification": fbVerification } : {}),
+              ...(naverVerification ? { "naver-site-verification": naverVerification } : {}),
+            },
           },
         }
       : {};

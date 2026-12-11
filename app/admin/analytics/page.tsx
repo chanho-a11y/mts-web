@@ -10,8 +10,10 @@ import {
   customerTypeLabel,
 } from "@/lib/analytics";
 import { ga4Configured, ga4TrafficSources, ga4LandingPages, ga4ProductViews } from "@/lib/ga4";
+import MarketingTab from "./marketing-tab";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300; // 마케팅 탭의 26주 채우기(D-186)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 집계는 대부분 DB 함수(admin_*)가 한다.
@@ -21,12 +23,13 @@ export const dynamic = "force-dynamic";
 //   → docs/analytics-admin-functions-20260824.sql
 // ─────────────────────────────────────────────────────────────────────────────
 
-type Tab = "overview" | "accounts" | "products" | "channels";
+type Tab = "overview" | "accounts" | "products" | "channels" | "marketing";
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "개요" },
   { key: "accounts", label: "거래처" },
   { key: "products", label: "제품 · 가격" },
   { key: "channels", label: "채널 · 콘텐츠" },
+  { key: "marketing", label: "마케팅" },
 ];
 
 interface AccountHealth {
@@ -88,7 +91,7 @@ const TH = "border-b py-2 text-left font-medium text-neutral-500";
 export default async function AdminAnalyticsPage({
   searchParams,
 }: {
-  searchParams: { preset?: string; from?: string; to?: string; tab?: string };
+  searchParams: { preset?: string; from?: string; to?: string; tab?: string; ch?: string; mode?: string; p?: string; k?: string };
 }) {
   const period = resolvePeriod(searchParams);
   const p_from = period.fromMs !== null ? new Date(period.fromMs).toISOString() : null;
@@ -186,6 +189,7 @@ export default async function AdminAnalyticsPage({
       {tab === "channels" && (
         <ChannelsTab rpc={rpc} periodArgs={periodArgs} periodNote={periodNote} from={period.fromInput} to={period.toInput} />
       )}
+      {tab === "marketing" && <MarketingTab sp={searchParams} />}
     </main>
   );
 }

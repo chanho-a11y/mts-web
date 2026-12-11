@@ -24,17 +24,20 @@ export function ga4Configured(): boolean {
   return !!(process.env.GA4_PROPERTY_ID && process.env.GA4_SA_EMAIL && process.env.GA4_SA_PRIVATE_KEY);
 }
 
-let cachedToken: { value: string; expiresAt: number } | null = null;
+// 범위(scope)별 토큰 캐시. 같은 서비스 계정을 Search Console(webmasters.readonly)에도 쓴다(D-186).
+const cachedTokens = new Map<string, { value: string; expiresAt: number }>();
 
-async function getAccessToken(): Promise<string | null> {
+/** 서비스 계정 액세스 토큰. scope 기본값은 GA4 읽기. */
+export async function googleAccessToken(scope: string = SCOPE): Promise<string | null> {
   if (!ga4Configured()) return null;
   const now = Math.floor(Date.now() / 1000);
+  const cachedToken = cachedTokens.get(scope);
   if (cachedToken && cachedToken.expiresAt > now + 60) return cachedToken.value;
 
   try {
     const pem = (process.env.GA4_SA_PRIVATE_KEY as string).replace(/\\n/g, "\n").trim();
     const key = await importPKCS8(pem, "RS256");
-    const assertion = await new SignJWT({ scope: SCOPE })
+    const assertion = await new SignJWT({ scope })
       .setProtectedHeader({ alg: "RS256" })
       .setIssuer(process.env.GA4_SA_EMAIL as string)
       .setAudience(TOKEN_URL)
@@ -57,8 +60,8 @@ async function getAccessToken(): Promise<string | null> {
     }
     const json = (await res.json()) as { access_token?: string; expires_in?: number };
     if (!json.access_token) return null;
-    cachedToken = { value: json.access_token, expiresAt: now + (json.expires_in ?? 3600) };
-    return cachedToken.value;
+    cachedTokens.set(scope, { value: json.access_token, expiresAt: now + (json.expires_in ?? 3600) });
+    return json.access_token;
   } catch (e) {
     console.warn("[ga4] token error:", (e as Error)?.message?.slice(0, 160));
     return null;
@@ -75,7 +78,7 @@ export async function ga4RunReport(body: Record<string, unknown>): Promise<Ga4Ro
 }
 
 async function runReport(body: Record<string, unknown>): Promise<Ga4Row[] | null> {
-  const token = await getAccessToken();
+  const token = await googleAccessToken();
   if (!token) return null;
   const property = process.env.GA4_PROPERTY_ID as string;
   try {

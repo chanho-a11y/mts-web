@@ -6,6 +6,7 @@ import AddressField from "@/components/address-field";
 import KakaoLoginButton from "@/components/kakao-login-button";
 import TurnstileWidget from "@/components/turnstile-widget";
 import { t, type Locale } from "@/lib/i18n";
+import HeardFromSelect from "@/components/heard-from-select";
 
 export default function SignupForm(
   { error, locale = "ko", formToken = "", initialRole = "individual" }: { error?: string; locale?: Locale; formToken?: string; initialRole?: "individual" | "business" },
@@ -87,6 +88,7 @@ export default function SignupForm(
                 className="mt-1 w-full rounded border px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-neutral-100 file:px-3 file:py-1 file:text-sm" />
             </label>
             <p className="text-xs text-neutral-500">{tt.bizRegFileNote}</p>
+            <HeardFromSelect className={input} locale={locale === "en" ? "en" : "ko"} />
           </fieldset>
         )}
 

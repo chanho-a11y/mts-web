@@ -119,7 +119,9 @@ async function gsc(token: string, body: Record<string, unknown>) {
   return ((await res.json()) as { rows?: { keys: string[]; clicks: number; impressions: number; position: number }[] }).rows ?? [];
 }
 
-async function collectGsc(weeks: string[]): Promise<MetricRow[]> {
+async function collectGsc(allWeeks: string[]): Promise<MetricRow[]> {
+  const weeks = allWeeks.filter((w) => w >= GA4_START); // 7/20 이전은 구 Shopify 사이트(D-186 결정 12: 섞지 않음)
+  if (!weeks.length) return [];
   const token = await googleAccessToken("https://www.googleapis.com/auth/webmasters.readonly");
   if (!token) throw new Error("서비스 계정 토큰 없음");
   const acc: Acc = new Map();

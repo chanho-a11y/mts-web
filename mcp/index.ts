@@ -27,6 +27,7 @@ import { getBrandTokens, searchContent, getPost, draftPost, attachCover } from "
 import { createImage } from "./tools/assets";
 import { socialDraftPost, socialGetPost, socialListPosts } from "./tools/social";
 import { runReport } from "./tools/reports";
+import { mktReportData, mktReportSave, mktReports } from "./tools/mkt";
 
 const TOOLS = [
   getShopInfo,
@@ -41,6 +42,10 @@ const TOOLS = [
   searchCustomers,
   getCustomer,
   runReport,
+  // 주간 마케팅 보고(D-186 P4): 읽기 2종 + 보고 저장(관리자 화면 게시만, 다른 데이터는 못 바꾼다)
+  mktReportData,
+  mktReports,
+  mktReportSave,
   getBrandTokens,
   searchContent,
   getPost,

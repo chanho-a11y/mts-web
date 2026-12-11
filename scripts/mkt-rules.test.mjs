@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   aggKey, mondayKST, periodSeries, prevKey, deltaOf, compareAt, periodDone, resolveLeadChannel, leadWeekRows, addWeeks,
+  mergeWeeks, srcMerge,
 } from "../lib/mkt-rules.ts";
 
 // 주 경계(KST): 일요일 23:30 KST 는 그 주, 월요일 00:10 KST 는 다음 주
@@ -68,5 +69,15 @@ assert.deepEqual(lw[0].byChannel, { social: 1, ai_assistant: 1 });
 assert.deepEqual(lw[1].values, { inquiries: 0, signups: 0, approved: 0, first_orders: 0 });
 assert.equal(aggKey("lead", "approval_rate", lw.map((r) => r.values)), 100);
 assert.deepEqual(leadWeekRows([], "2026-12-29"), []);
+
+// 자동 수집 > 직접 입력(빈 칸만 직접 입력으로 채움)
+const st = [
+  { channel: "web", scope: "week", week: "2026-11-30", ref: "", src: "manual", metrics: { sessions: 999, leads: 2 } },
+  { channel: "web", scope: "week", week: "2026-11-30", ref: "", src: "ga4", metrics: { sessions: 120 } },
+  { channel: "web", scope: "src", week: "2026-11-30", ref: "source", src: "ga4", metrics: { cols: ["sessions"], items: [["a / b", 5], ["c / d", 9]] } },
+  { channel: "web", scope: "src", week: "2026-12-07", ref: "source", src: "ga4", metrics: { cols: ["sessions"], items: [["a / b", 7]] } },
+];
+assert.deepEqual(mergeWeeks(st, "web"), [{ week: "2026-11-30", values: { sessions: 120, leads: 2 } }]);
+assert.deepEqual(srcMerge(st, "web", "source", ["2026-11-30", "2026-12-07"]).items, [["a / b", [12]], ["c / d", [9]]]);
 
 console.log("mkt-rules ok");

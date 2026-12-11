@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import {
-  METRICS, NEW_SINCE, addWeeks, compareAt, leadWeekRows, metaOf, mondayKST, periodDone, periodSeries, prevKey,
+  METRICS, NEW_SINCE, SRC_KINDS, addWeeks, compareAt, leadWeekRows, mergeWeeks, metaOf, mondayKST, periodDone, periodSeries, prevKey, srcMerge,
   type Delta, type LeadEvent, type Mode, type Period, type Values,
 } from "@/lib/mkt-rules";
 import { channelLabel } from "@/lib/attribution";
@@ -16,11 +16,6 @@ const CHANNELS: { key: string; label: string }[] = [
   { key: "nblog", label: "네이버 블로그" }, { key: "nsearch", label: "네이버 검색" }, { key: "email", label: "이메일" },
   { key: "ad", label: "광고" },
 ];
-const SRC_KINDS: Record<string, { ref: string; label: string }[]> = {
-  web: [{ ref: "source", label: "세션 출처 / 매체" }, { ref: "landing", label: "첫 방문 페이지" }],
-  content: [{ ref: "page", label: "많이 본 글" }],
-  gsearch: [{ ref: "query", label: "검색어" }],
-};
 const HISTORY = 52; // 주
 
 interface Row { channel: string; scope: string; week: string; ref: string; metrics: any; src: string; note: string | null; updated_at: string }
@@ -53,33 +48,6 @@ const nextKey = (key: string, mode: Mode) => {
   const [y, m] = key.split("-").map(Number);
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
-
-/** 같은 채널, 같은 주의 week 행들을 지표별로 합친다. 자동 수집 값이 직접 입력보다 우선. */
-function mergeWeeks(rows: Row[], ch: string) {
-  const by = new Map<string, Values>();
-  const order = (r: Row) => (r.src === "manual" || r.src === "csv" ? 1 : 0);
-  for (const r of rows.filter((x) => x.channel === ch && x.scope === "week").sort((a, b) => order(b) - order(a))) {
-    const v = by.get(r.week) ?? {};
-    for (const [k, x] of Object.entries(r.metrics ?? {})) if (typeof x === "number") v[k] = x; // 뒤(자동)가 앞(수동)을 덮는다
-    by.set(r.week, v);
-  }
-  return [...by.entries()].map(([week, values]) => ({ week, values }));
-}
-
-/** 기간에 든 주들의 유입 목록을 이름별로 합쳐 큰 순서 상위 10 */
-function srcMerge(rows: Row[], ch: string, ref: string, weeks: string[]) {
-  const sum = new Map<string, number[]>();
-  let cols: string[] = [];
-  for (const r of rows) {
-    if (r.channel !== ch || r.scope !== "src" || r.ref !== ref || !weeks.includes(r.week)) continue;
-    cols = r.metrics?.cols ?? cols;
-    for (const [name, ...vals] of r.metrics?.items ?? []) {
-      const cur = sum.get(name) ?? vals.map(() => 0);
-      sum.set(name, cur.map((x: number, i: number) => x + (Number(vals[i]) || 0)));
-    }
-  }
-  return { cols, items: [...sum.entries()].sort((a, b) => b[1][0] - a[1][0]).slice(0, 10) };
-}
 
 function Bars({ data, curKey, prevK }: { data: { key: string; v: number | null; label: string }[]; curKey: string; prevK: string }) {
   const max = Math.max(1, ...data.map((d) => d.v ?? 0));
@@ -160,7 +128,7 @@ export default async function MarketingTab({ sp }: { sp: { ch?: string; mode?: s
 
   return (
     <div className="space-y-6">
-      <p className="text-xs text-neutral-500">이 탭은 위 기간 선택 대신 주(월~일, KST) 단위로 봅니다. 자동 수집은 매주 월요일 07시, 완결된 주만 저장합니다.</p>
+      <p className="text-xs text-neutral-500">이 탭은 위 기간 선택 대신 주(월~일, KST) 단위로 봅니다. 자동 수집은 매주 월요일 07시, 완결된 주만 저장합니다. <Link href="/admin/marketing/reports" className="underline">주간 보고 보기</Link></p>
 
       <nav className="flex flex-wrap gap-1">
         {CHANNELS.map((c) => (

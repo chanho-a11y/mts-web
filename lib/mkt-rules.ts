@@ -270,3 +270,40 @@ export function leadWeekRows(events: LeadEvent[], upto: string | Date, newSince 
   for (let w = weeks[0]; w <= last; w = addWeeks(w, 1)) row(w);
   return [...rows.values()].sort((a, b) => a.week.localeCompare(b.week));
 }
+
+// ---- 저장 행 병합(화면과 MCP 공용) ----
+export interface StoredRow { channel: string; scope: string; week: string; ref: string; metrics: any; src: string }
+
+/** 같은 채널, 같은 주의 week 행들을 지표별로 합친다. 자동 수집 값이 직접 입력(manual, csv)보다 우선. */
+export function mergeWeeks(rows: StoredRow[], ch: string): { week: string; values: Values }[] {
+  const by = new Map<string, Values>();
+  const manual = (r: StoredRow) => (r.src === "manual" || r.src === "csv" ? 1 : 0);
+  for (const r of rows.filter((x) => x.channel === ch && x.scope === "week").sort((a, b) => manual(b) - manual(a))) {
+    const v = by.get(r.week) ?? {};
+    for (const [k, x] of Object.entries(r.metrics ?? {})) if (typeof x === "number") v[k] = x; // 뒤(자동)가 앞(수동)을 덮는다
+    by.set(r.week, v);
+  }
+  return [...by.entries()].map(([week, values]) => ({ week, values }));
+}
+
+/** 여러 주의 유입 목록(scope src)을 이름별로 합쳐 큰 순서 상위 n */
+export function srcMerge(rows: StoredRow[], ch: string, ref: string, weeks: string[], n = 10) {
+  const sum = new Map<string, number[]>();
+  let cols: string[] = [];
+  for (const r of rows) {
+    if (r.channel !== ch || r.scope !== "src" || r.ref !== ref || !weeks.includes(r.week)) continue;
+    cols = r.metrics?.cols ?? cols;
+    for (const [name, ...vals] of r.metrics?.items ?? []) {
+      const cur = sum.get(name) ?? vals.map(() => 0);
+      sum.set(name, cur.map((x: number, i: number) => x + (Number(vals[i]) || 0)));
+    }
+  }
+  return { cols, items: [...sum.entries()].sort((a, b) => b[1][0] - a[1][0]).slice(0, n) as [string, number[]][] };
+}
+
+/** 유입 경로 종류(scope src 의 ref) */
+export const SRC_KINDS: Record<string, { ref: string; label: string }[]> = {
+  web: [{ ref: "source", label: "세션 출처 / 매체" }, { ref: "landing", label: "첫 방문 페이지" }],
+  content: [{ ref: "page", label: "많이 본 글" }],
+  gsearch: [{ ref: "query", label: "검색어" }],
+};
